@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Anomaly Detection Dashboard — MLP Autoencoder</title>
+  <meta name="description" content="Real-time industrial sensor anomaly detection using MLP Windowed Autoencoder on the TEP dataset." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/css/style.css" />
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+  <!-- ═══════════════════  HEADER  ═══════════════════ -->
+  <header>
+    <div class="header-inner">
+      <div class="header-title">
+        <span class="header-icon">🏭</span>
+        <div>
+          <h1>Anomaly Detection System</h1>
+          <p class="header-sub">MLP Windowed Autoencoder · TEP Industrial Sensor Dataset</p>
+        </div>
+      </div>
+      <div id="pipelineStatus" class="status-pill idle">● Idle</div>
+    </div>
+  </header>
+
+  <main>
+
+    <!-- ═══════════════  SECTION 1 : TRAIN CONTROLS  ═══════════════ -->
+    <section class="card" id="sec-train">
+      <h2 class="section-title">⚙️ Step 1 — Configure &amp; Run Pipeline</h2>
+      <p class="section-desc">Enter your parameters and click <strong>Run</strong> to train both models and detect anomalies.</p>
+
+      <div class="form-grid">
+
+        <!-- Model Params -->
+        <div class="form-group">
+          <label for="windowSize">Window Size <span class="required">*</span>
+            <span class="hint">Number of time-steps per window (e.g., 30, 60)</span>
+          </label>
+          <input id="windowSize" type="number" min="1" placeholder="Enter window size" required />
+        </div>
+
+        <div class="form-group">
+          <label for="epochs">Training Epochs <span class="required">*</span>
+            <span class="hint">How many training cycles (e.g., 20, 50)</span>
+          </label>
+          <input id="epochs" type="number" min="1" placeholder="Enter epochs" required />
+        </div>
+
+        <div class="form-group">
+          <label for="batchSize">Batch Size
+            <span class="hint">Mini-batch size for training (e.g., 64)</span>
+          </label>
+          <input id="batchSize" type="number" min="1" value="64" />
+        </div>
+
+        <!-- Model Selection -->
+        <div class="form-group">
+          <label for="modelChoice">Select Model <span class="required">*</span>
+            <span class="hint">A = Deep MLP (3 layers) · B = Shallow MLP (1 layer) · Both = train both</span>
+          </label>
+          <select id="modelChoice">
+            <option value="both" selected>Both (A + B)</option>
+            <option value="A">Model A — Deep MLP</option>
+            <option value="B">Model B — Shallow MLP</option>
+          </select>
+        </div>
+
+
+      </div>
+
+      <div class="run-row">
+        <button id="btnRun" class="btn-run" onclick="runPipeline()">▶ Run Pipeline</button>
+        <div id="progressWrap" class="progress-wrap hidden">
+          <div class="progress-bar"><div id="progressFill" class="progress-fill"></div></div>
+          <span id="progressLabel" class="progress-label">Starting…</span>
+        </div>
+      </div>
+      <div id="runError" class="error-box hidden"></div>
+    </section>
+
+    <!-- ═══════════════  SECTION 2 : LIVE SCORE  ═══════════════ -->
+    <section class="card" id="sec-score">
+      <h2 class="section-title">📊 Step 2 — Live Anomaly Score</h2>
+      <p class="section-desc">Current anomaly reading from Model A. Score 0 = Normal · 100 = Critical.</p>
+
+      <div class="score-row">
+        <!-- Gauge -->
+        <div class="gauge-wrap">
+          <canvas id="gaugeCanvas" width="260" height="150"></canvas>
+          <div class="gauge-number" id="gaugeNumber">—</div>
+          <div class="gauge-label">/ 100</div>
+        </div>
+
+        <!-- Info panel -->
+        <div class="score-info">
+          <div class="info-item">
+            <span class="info-label">Status</span>
+            <span id="statusBadge" class="badge badge-idle">No Data</span>
+          </div>
+          <div class="info-item">
+            <span class="info-label">Top Sensor</span>
+            <span id="topFeature" class="info-value">—</span>
+          </div>
+          <div class="info-item">
+            <span class="info-label">Total Rows Scored</span>
+            <span id="totalRows" class="info-value">—</span>
+          </div>
+
+          <!-- Simulate button -->
+          <button id="btnSim" class="btn-sim" onclick="toggleSimulation()">▶ Start Real-Time Simulation</button>
+        </div>
+      </div>
+
+      <!-- Trend Chart -->
+      <div class="chart-wrap">
+        <h3 class="chart-title">Anomaly Score Trend (last 500 readings — Model A)</h3>
+        <canvas id="trendChart" height="90"></canvas>
+      </div>
+    </section>
+
+    <!-- ═══════════════  SECTION 3 : SHAP  ═══════════════ -->
+    <section class="card" id="sec-shap">
+      <h2 class="section-title">🔍 Step 3 — Why is it Anomalous? (SHAP)</h2>
+      <p class="section-desc">
+        SHAP shows which sensors contributed most to the anomaly score at the selected time-step.
+        Higher bar = that sensor is more responsible.
+      </p>
+
+      <div class="shap-controls">
+        <label for="shapIndex">Select Time Index:</label>
+        <input id="shapIndex" type="number" min="0" value="100" style="width:100px;" />
+        <button class="btn-secondary" onclick="loadShap()">Explain This Point</button>
+      </div>
+
+      <div class="chart-wrap">
+        <canvas id="shapChart" height="120"></canvas>
+      </div>
+      <div id="shapError" class="error-box hidden"></div>
+    </section>
+
+    <!-- ═══════════════  SECTION 4 : MODEL COMPARISON  ═══════════════ -->
+    <section class="card" id="sec-compare">
+      <h2 class="section-title">⚖️ Step 4 — Model A vs Model B Comparison</h2>
+      <p class="section-desc">
+        <strong>Model A (Deep MLP)</strong> — 3 hidden layers, larger capacity. &nbsp;|&nbsp;
+        <strong>Model B (Shallow MLP)</strong> — 1 hidden layer, simpler model.
+        <br/>Compare how each model scores the same sensor data.
+      </p>
+
+      <div class="chart-wrap">
+        <canvas id="compareChart" height="90"></canvas>
+      </div>
+      <button class="btn-secondary" onclick="loadCompare()" style="margin-top:12px;">Refresh Comparison</button>
+    </section>
+
+  </main>
+
+  <footer>
+    <p>Anomaly Detection · MLP Autoencoder · TEP Dataset · Python + PyTorch + Flask</p>
+  </footer>
+
+  <script src="/static/js/dashboard.js"></script>
+</body>
+</html>
