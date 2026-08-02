@@ -34,3 +34,7 @@ python main.py
 * Real-time monitoring
 * Industrial IoT integration
 * Cloud deployment
+
+⭐ Support
+
+If you found this project useful, please consider giving it a ⭐ on GitHub.
